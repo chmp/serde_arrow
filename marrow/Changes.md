@@ -1,6 +1,6 @@
 # Change log
 
-## development
+## 0.4.0-rc.1
 
 - Add `Decimal256` support ([#332](https://github.com/chmp/serde_arrow/pull/332))
 - Implement `Default` for `MonthDayNanoInterval`

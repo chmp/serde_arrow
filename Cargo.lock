@@ -1307,7 +1307,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "marrow"
-version = "0.3.1"
+version = "0.4.0-rc.1"
 dependencies = [
  "arrow-array 53.4.0",
  "arrow-array 54.3.1",
@@ -1772,7 +1772,7 @@ dependencies = [
 
 [[package]]
 name = "serde_arrow"
-version = "0.15.1"
+version = "0.16.0-rc.1"
 dependencies = [
  "anyhow",
  "arrow-array 53.4.0",

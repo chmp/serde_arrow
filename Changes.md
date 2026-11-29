@@ -1,6 +1,6 @@
 # Change log
 
-## development
+## 0.16.0-rc.1
 
 - Add the default-off `unsafe-optimizations` feature for Arrow conversion. It
   changes the defaults used by `to_arrow`, `from_arrow`, and similar Arrow
