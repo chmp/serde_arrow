@@ -3,7 +3,6 @@ import pathlib
 import shlex
 import tomllib
 
-
 SELF_PATH = pathlib.Path(__file__).parents[1].resolve()
 
 # actions/checkout v7.0.0
@@ -314,9 +313,11 @@ def workflow_test(arrow_features):
                         "name": "Update dependencies",
                         "run": "cargo +stable update --config 'resolver.incompatible-rust-versions=\"fallback\"'",
                     },
+                    # Cargo 1.83 cannot parse Edition 2024 manifests in the resolved graph.
+                    # Stable Cargo parses them while this keeps compilation on rustc 1.83.
                     {
                         "name": "Check MSRV with arrow-53",
-                        "run": "cargo +1.83.0 check --package serde_arrow --features arrow-53",
+                        "run": 'RUSTC="$(rustup which --toolchain 1.83.0 rustc)" cargo +stable check --package serde_arrow --features arrow-53',
                     },
                 ],
             },

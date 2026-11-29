@@ -47,7 +47,7 @@
         },
         {
           "name": "Check MSRV with arrow-53",
-          "run": "cargo +1.83.0 check --package serde_arrow --features arrow-53"
+          "run": "RUSTC=\"$(rustup which --toolchain 1.83.0 rustc)\" cargo +stable check --package serde_arrow --features arrow-53"
         }
       ]
     },

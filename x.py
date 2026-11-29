@@ -51,21 +51,25 @@ def serde_arrow_example(backtrace=False):
 
 @cmd(help="Run the full CI test flow locally")
 @backtrace("--backtrace")
-def ci_test(backtrace=False):
+@arg("--shell", choices=("native", "bash"), default="native")
+def ci_test(backtrace=False, shell="native"):
     workflow(
         SELF_PATH / ".github/workflows/test.yml",
         "test",
         env=({"RUST_BACKTRACE": "1"} if backtrace else {}),
+        shell=shell,
     )
 
 
 @cmd(help="Run both unit and integration tests")
 @backtrace("--backtrace")
-def test(backtrace=False):
+@arg("--shell", choices=("native", "bash"), default="native")
+def test(backtrace=False, shell="native"):
     workflow(
         SELF_PATH / ".github/workflows/local.yml",
         "test",
         env=({"RUST_BACKTRACE": "1"} if backtrace else {}),
+        shell=shell,
     )
 
 
@@ -122,7 +126,7 @@ def add_arrow_version(version):
     update_workflows()
 
 
-def workflow(path, job, *, env=()):
+def workflow(path, job, *, env=(), shell="native"):
     import json
 
     with open(path, "rt") as fobj:
@@ -134,19 +138,29 @@ def workflow(path, job, *, env=()):
 
     for step in workflow["jobs"][job]["steps"]:
         if "run" in step:
-            _sh(step["run"], env=env)
+            _sh(step["run"], env=env, shell=shell)
 
 
-_sh = lambda c, env=(), **kw: __import__("subprocess").run(
-    [args := __import__("shlex").split(c.replace("\n", " ")), print("::", *args)][0],
-    **{
-        "check": True,
-        "cwd": SELF_PATH,
-        "encoding": "utf-8",
-        "env": {**__import__("os").environ, **dict(env)},
+def _sh(c, env=(), shell="native", **kw):
+    import os
+    import shlex
+    import subprocess
+
+    if shell == "bash":
+        args = ["bash", "-e", "-o", "pipefail", "-c", c]
+    else:
+        args = shlex.split(c.replace("\n", " "))
+
+    print("::", *args)
+    subprocess.run(
+        args,
+        check=True,
+        cwd=SELF_PATH,
+        encoding="utf-8",
+        env={**os.environ, **dict(env)},
         **kw,
-    },
-)
+    )
+
 
 if __name__ == "__main__":
     _sps = (_p := __import__("argparse").ArgumentParser()).add_subparsers()
