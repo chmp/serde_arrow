@@ -122,9 +122,9 @@ pub enum View<'a> {
 /// - `Utf8View` descriptors must have zero padding for inline values.
 ///   They must have valid buffer ranges and matching prefixes for external values.
 ///   All referenced values, including null slots, must be valid UTF-8.
-///   T he validity bitmap must contain enough bits for every descriptor.
+///   The validity bitmap must contain enough bits for every descriptor.
 ///
-/// Fututure `marrow` versions may expand the list of expected invariants.
+/// Future `marrow` versions may expand the list of expected invariants.
 /// As long as these invariants follow Arrow's in-memory format, such expansion is not considered a breaking change.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TrustedView<'a>(View<'a>);

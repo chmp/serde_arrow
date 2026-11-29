@@ -128,7 +128,7 @@ pub enum Array {
 ///   All referenced values, including null slots, must be valid UTF-8.
 ///   Its validity bitmap must contain enough bits for every descriptor.
 ///
-/// Fututure `marrow` versions may expand the list of expected invariants.
+/// Future `marrow` versions may expand the list of expected invariants.
 /// As long as these invariants follow Arrow's in-memory format, such expansion is not considered a breaking change.
 #[derive(Clone, Debug)]
 pub struct TrustedArray(pub(crate) Array);
