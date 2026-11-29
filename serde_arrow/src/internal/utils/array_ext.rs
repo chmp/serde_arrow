@@ -164,13 +164,23 @@ impl<'s, O: Offset> ScalarArrayExt<'s> for BytesArray<O> {
     }
 
     fn push_scalar_value(&mut self, value: Self::Value) -> Result<()> {
+        let Some(current_offset) = self.offsets.last().copied() else {
+            fail!("offset array must contain at least one element");
+        };
+        let Some(next_offset) = current_offset.checked_add_usize(value.len()) else {
+            fail!("string array offset overflow");
+        };
+
         append_validity(
             self.validity.as_mut(),
             self.offsets.len().saturating_sub(1),
             true,
         )?;
         duplicate_last(&mut self.offsets)?;
-        increment_last(&mut self.offsets, value.len())?;
+        let Some(last_offset) = self.offsets.last_mut() else {
+            fail!("offset array must contain at least one element");
+        };
+        *last_offset = next_offset;
         self.data.extend(value);
         Ok(())
     }
@@ -480,7 +490,10 @@ pub fn increment_last<O: Offset>(vec: &mut [O], inc: usize) -> Result<()> {
     let Some(last) = vec.last_mut() else {
         fail!("offset array must contain at least one element")
     };
-    *last = *last + O::try_form_usize(inc)?;
+    let Some(next) = last.checked_add_usize(inc) else {
+        fail!("array offset overflow");
+    };
+    *last = next;
     Ok(())
 }
 
@@ -622,4 +635,18 @@ fn test_set_bit_buffer() {
 
     set_bit_buffer(&mut buffer, 4, false);
     assert_eq!(buffer, vec![0b_0010_0001, 0b_0000_0000, 0b_0000_0100]);
+}
+
+#[test]
+fn test_bytes_scalar_offset_overflow_does_not_mutate_array() {
+    let mut array = BytesArray {
+        validity: Some(Vec::new()),
+        offsets: vec![i32::MAX],
+        data: Vec::new(),
+    };
+
+    assert!(array.push_scalar_value(b"x").is_err());
+    assert_eq!(array.validity, Some(Vec::new()));
+    assert_eq!(array.offsets, vec![i32::MAX]);
+    assert!(array.data.is_empty());
 }

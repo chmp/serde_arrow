@@ -171,6 +171,7 @@ impl_named_type!(i8, i16, i32, i64, u8, u16, u32, u64, f16, f32, f64);
 pub trait Offset: std::ops::Add<Self, Output = Self> + Clone + Copy + Default + 'static {
     fn try_form_usize(val: usize) -> Result<Self>;
     fn try_into_usize(self) -> Result<usize>;
+    fn checked_add_usize(self, val: usize) -> Option<Self>;
 }
 
 impl Offset for i32 {
@@ -181,6 +182,10 @@ impl Offset for i32 {
     fn try_into_usize(self) -> Result<usize> {
         Ok(self.try_into()?)
     }
+
+    fn checked_add_usize(self, val: usize) -> Option<Self> {
+        self.checked_add(i32::try_from(val).ok()?)
+    }
 }
 
 impl Offset for i64 {
@@ -190,6 +195,10 @@ impl Offset for i64 {
 
     fn try_into_usize(self) -> Result<usize> {
         Ok(self.try_into()?)
+    }
+
+    fn checked_add_usize(self, val: usize) -> Option<Self> {
+        self.checked_add(i64::try_from(val).ok()?)
     }
 }
 
