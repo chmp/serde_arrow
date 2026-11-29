@@ -256,7 +256,10 @@ impl TryFrom<Array> for Arc<dyn arrow_array::Array> {
     type Error = MarrowError;
 
     fn try_from(value: Array) -> Result<Arc<dyn arrow_array::Array>> {
-        Ok(arrow_array::make_array(build_array_data(value, false)?))
+        Ok(arrow_array::make_array(build_array_data(
+            value,
+            ArrayValidationMode::Checked,
+        )?))
     }
 }
 
@@ -266,7 +269,7 @@ impl TryFrom<crate::array::TrustedArray> for Arc<dyn arrow_array::Array> {
     fn try_from(value: crate::array::TrustedArray) -> Result<Self> {
         Ok(arrow_array::make_array(build_array_data(
             value.into(),
-            true,
+            ArrayValidationMode::Trusted,
         )?))
     }
 }
@@ -297,9 +300,55 @@ impl TryFrom<IntervalUnit> for arrow_schema::IntervalUnit {
     }
 }
 
-// When `skip_validation` is true, the input must satisfy the safety contract of
-// TrustedArray::new.
-fn build_array_data(value: Array, skip_validation: bool) -> Result<arrow_data::ArrayData> {
+/// Whether conversion validates array data or may rely on trusted array invariants.
+#[derive(Clone, Copy)]
+enum ArrayValidationMode {
+    /// Validate array data with Arrow's checked constructors.
+    Checked,
+    /// The array satisfies Arrow's in-memory format invariants.
+    Trusted,
+}
+
+impl ArrayValidationMode {
+    fn build_array_data(
+        self,
+        data_type: arrow_schema::DataType,
+        len: usize,
+        validity: Option<arrow_buffer::Buffer>,
+        buffers: Vec<arrow_buffer::Buffer>,
+    ) -> Result<arrow_data::ArrayData> {
+        match self {
+            Self::Checked => Ok(arrow_data::ArrayData::try_new(
+                data_type,
+                len,
+                validity,
+                0,
+                buffers,
+                vec![],
+            )?),
+            Self::Trusted => {
+                // SAFETY: `Trusted` originates from `TrustedArray` and is propagated to its
+                // children. Its array data satisfies the invariants required by Arrow.
+                Ok(unsafe {
+                    arrow_data::ArrayData::new_unchecked(
+                        data_type,
+                        len,
+                        None,
+                        validity,
+                        0,
+                        buffers,
+                        vec![],
+                    )
+                })
+            }
+        }
+    }
+}
+
+fn build_array_data(
+    value: Array,
+    validation: ArrayValidationMode,
+) -> Result<arrow_data::ArrayData> {
     use Array as A;
     type ArrowF16 =
         <arrow_array::types::Float16Type as arrow_array::types::ArrowPrimitiveType>::Native;
@@ -419,35 +468,35 @@ fn build_array_data(value: Array, skip_validation: bool) -> Result<arrow_data::A
             arr.offsets,
             arr.data,
             arr.validity,
-            skip_validation,
+            validation,
         ),
         A::LargeUtf8(arr) => bytes_into_data(
             arrow_schema::DataType::LargeUtf8,
             arr.offsets,
             arr.data,
             arr.validity,
-            skip_validation,
+            validation,
         ),
         A::Binary(arr) => bytes_into_data(
             arrow_schema::DataType::Binary,
             arr.offsets,
             arr.data,
             arr.validity,
-            false,
+            ArrayValidationMode::Checked,
         ),
         A::LargeBinary(arr) => bytes_into_data(
             arrow_schema::DataType::LargeBinary,
             arr.offsets,
             arr.data,
             arr.validity,
-            false,
+            ArrayValidationMode::Checked,
         ),
         A::Struct(arr) => {
             let mut fields = Vec::with_capacity(arr.fields.len());
             let mut data = Vec::with_capacity(arr.fields.len());
 
             for (meta, field) in arr.fields {
-                let child = build_array_data(field, skip_validation)?;
+                let child = build_array_data(field, validation)?;
                 fields.push(Arc::new(field_from_data_and_meta(&child, meta)));
                 data.push(child);
             }
@@ -460,7 +509,7 @@ fn build_array_data(value: Array, skip_validation: bool) -> Result<arrow_data::A
                 .build()?)
         }
         A::List(arr) => {
-            let child = build_array_data(*arr.elements, skip_validation)?;
+            let child = build_array_data(*arr.elements, validation)?;
             let field = field_from_data_and_meta(&child, arr.meta);
             list_into_data(
                 arrow_schema::DataType::List(Arc::new(field)),
@@ -471,7 +520,7 @@ fn build_array_data(value: Array, skip_validation: bool) -> Result<arrow_data::A
             )
         }
         A::LargeList(arr) => {
-            let child = build_array_data(*arr.elements, skip_validation)?;
+            let child = build_array_data(*arr.elements, validation)?;
             let field = field_from_data_and_meta(&child, arr.meta);
             list_into_data(
                 arrow_schema::DataType::LargeList(Arc::new(field)),
@@ -482,7 +531,7 @@ fn build_array_data(value: Array, skip_validation: bool) -> Result<arrow_data::A
             )
         }
         A::FixedSizeList(arr) => {
-            let child = build_array_data(*arr.elements, skip_validation)?;
+            let child = build_array_data(*arr.elements, validation)?;
             if (child.len() % usize::try_from(arr.n)?) != 0 {
                 fail!(
                     ErrorKind::Unsupported,
@@ -520,8 +569,8 @@ fn build_array_data(value: Array, skip_validation: bool) -> Result<arrow_data::A
             )?)
         }
         A::Dictionary(arr) => {
-            let keys = build_array_data(*arr.keys, skip_validation)?;
-            let values = build_array_data(*arr.values, skip_validation)?;
+            let keys = build_array_data(*arr.keys, validation)?;
+            let values = build_array_data(*arr.values, validation)?;
             let data_type = arrow_schema::DataType::Dictionary(
                 Box::new(keys.data_type().clone()),
                 Box::new(values.data_type().clone()),
@@ -535,8 +584,8 @@ fn build_array_data(value: Array, skip_validation: bool) -> Result<arrow_data::A
         }
         A::RunEndEncoded(arr) => {
             let len = get_ree_len_from_indices(&arr.run_ends)?;
-            let run_ends = build_array_data(*arr.run_ends, skip_validation)?;
-            let values = build_array_data(*arr.values, skip_validation)?;
+            let run_ends = build_array_data(*arr.run_ends, validation)?;
+            let values = build_array_data(*arr.values, validation)?;
             let data_type = arrow_schema::DataType::RunEndEncoded(
                 field_from_data_and_meta(
                     &run_ends,
@@ -560,7 +609,7 @@ fn build_array_data(value: Array, skip_validation: bool) -> Result<arrow_data::A
         }
         A::Map(arr) => {
             let (entries, entries_name, sorted, validity, offsets) = arr.into_logical_array()?;
-            let entries = build_array_data(entries, skip_validation)?;
+            let entries = build_array_data(entries, validation)?;
             let field = field_from_data_and_meta(
                 &entries,
                 FieldMeta {
@@ -579,8 +628,7 @@ fn build_array_data(value: Array, skip_validation: bool) -> Result<arrow_data::A
             )?)
         }
         A::Union(arr) => {
-            let (fields, child_data) =
-                union_fields_into_fields_and_data(arr.fields, skip_validation)?;
+            let (fields, child_data) = union_fields_into_fields_and_data(arr.fields, validation)?;
             let len = arr.types.len();
             let mut buffers = vec![arrow_buffer::ScalarBuffer::from(arr.types).into_inner()];
             let mode;
@@ -601,7 +649,7 @@ fn build_array_data(value: Array, skip_validation: bool) -> Result<arrow_data::A
                 child_data,
             )?)
         }
-        array => build_array_data_from_marrow(array, skip_validation),
+        array => build_array_data_from_marrow(array, validation),
     }
 }
 
@@ -627,7 +675,7 @@ fn get_ree_len_from_indices(indices: &Array) -> Result<usize> {
 #[allow(clippy::type_complexity)]
 fn union_fields_into_fields_and_data(
     union_fields: Vec<(i8, FieldMeta, Array)>,
-    skip_validation: bool,
+    validation: ArrayValidationMode,
 ) -> Result<(
     Vec<(i8, arrow_schema::FieldRef)>,
     Vec<arrow_data::ArrayData>,
@@ -636,7 +684,7 @@ fn union_fields_into_fields_and_data(
     let mut child_data = Vec::with_capacity(union_fields.len());
 
     for (type_id, meta, array) in union_fields {
-        let child = build_array_data(array, skip_validation)?;
+        let child = build_array_data(array, validation)?;
         let field = field_from_data_and_meta(&child, meta);
 
         fields.push((type_id, Arc::new(field)));
@@ -1088,7 +1136,7 @@ fn bytes_into_data<O: arrow_buffer::ArrowNativeType>(
     offsets: Vec<O>,
     data: Vec<u8>,
     validity: Option<Vec<u8>>,
-    skip_validation: bool,
+    validation: ArrayValidationMode,
 ) -> Result<arrow_data::ArrayData> {
     let len = offsets.len().saturating_sub(1);
     let validity = validity.map(arrow_buffer::Buffer::from_vec);
@@ -1096,21 +1144,7 @@ fn bytes_into_data<O: arrow_buffer::ArrowNativeType>(
         arrow_buffer::ScalarBuffer::from(offsets).into_inner(),
         arrow_buffer::ScalarBuffer::from(data).into_inner(),
     ];
-    if skip_validation {
-        // SAFETY: The caller guarantees valid contents, offsets and validity.
-        // ScalarBuffer ensures alignment.
-        return Ok(unsafe {
-            arrow_data::ArrayData::new_unchecked(data_type, len, None, validity, 0, buffers, vec![])
-        });
-    }
-    Ok(arrow_data::ArrayData::try_new(
-        data_type,
-        len,
-        validity,
-        0,
-        buffers,
-        vec![],
-    )?)
+    validation.build_array_data(data_type, len, validity, buffers)
 }
 
 fn list_into_data<O: arrow_buffer::ArrowNativeType>(
