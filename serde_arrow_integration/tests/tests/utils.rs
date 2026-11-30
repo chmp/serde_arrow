@@ -111,11 +111,14 @@ fn dedent(source: &str) -> String {
     let lines = source.lines().collect::<Vec<_>>();
     let first = lines.iter().position(|line| !line.trim().is_empty());
     let last = lines.iter().rposition(|line| !line.trim().is_empty());
-    let Some((first, last)) = first.zip(last) else {
+    let Some(lines) = first
+        .zip(last)
+        .and_then(|(first, last)| lines.get(first..=last))
+    else {
         return String::new();
     };
 
-    let indent = lines[first..=last]
+    let indent = lines
         .iter()
         .filter(|line| !line.trim().is_empty())
         .map(|line| line.len() - line.trim_start().len())
@@ -123,7 +126,7 @@ fn dedent(source: &str) -> String {
         .unwrap_or(0);
 
     let mut res = String::new();
-    for line in &lines[first..=last] {
+    for line in lines {
         res.push_str(line.get(indent..).unwrap_or(line));
         res.push('\n');
     }
