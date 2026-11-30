@@ -11,6 +11,10 @@ def main():
     check_cargo_toml(load_script_config()["arrow-features"])
 
 
+def is_pre_release(version):
+    return "-" in version.split("+", 1)[0]
+
+
 def check_cargo_toml(arrow_features):
     print(":: check Cargo.toml")
     serde_arrow_config = load_config("serde_arrow")
@@ -23,10 +27,13 @@ def check_cargo_toml(arrow_features):
 
     serde_arrow_marrow_version = serde_arrow_marrow_dep.get("version")
     marrow_version = marrow_config["package"]["version"]
-    if serde_arrow_marrow_version != marrow_version:
+    expected_marrow_version = marrow_version
+    if is_pre_release(marrow_version):
+        expected_marrow_version = f"={marrow_version}"
+    if serde_arrow_marrow_version != expected_marrow_version:
         raise ValueError(
             "Invalid serde_arrow marrow dependency version. "
-            f"Expected: {marrow_version}, found: {serde_arrow_marrow_version}"
+            f"Expected: {expected_marrow_version}, found: {serde_arrow_marrow_version}"
         )
 
     check_feature_list(
