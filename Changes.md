@@ -2,6 +2,9 @@
 
 ## 0.16.0-rc.1
 
+- Update the `marrow` dependency to `0.4.0-rc.1`. If you pass `marrow` fields or
+  arrays to `serde_arrow`, update your direct `marrow` dependency to a compatible
+  version or import the types through `serde_arrow::marrow`.
 - Add the default-off `unsafe-optimizations` feature for Arrow conversion. It
   changes the defaults used by `to_arrow`, `from_arrow`, and similar Arrow
   APIs: builder output skips redundant validation, and deserialization skips
