@@ -1,6 +1,6 @@
 # Change log
 
-## development
+## 0.4.0-rc.1
 
 - Add `Decimal256` support ([#332](https://github.com/chmp/serde_arrow/pull/332))
 - Implement `Default` for `MonthDayNanoInterval`
@@ -9,6 +9,12 @@
   Arrow and deserialization from views. Their unsafe constructors require the
   caller to uphold the documented recursive string invariants; ordinary
   `Array` conversion remains validated.
+
+### Thanks
+
+- [@abdolence](https://github.com/abdolence) added `Decimal256` support and
+  implemented `Default` for `MonthDayNanoInterval`
+  ([#332](https://github.com/chmp/serde_arrow/pull/332))
 
 ## 0.3.1
 

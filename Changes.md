@@ -1,7 +1,8 @@
 # Change log
 
-## development
+## 0.16.0-rc.1
 
+- Update the `marrow` dependency to `0.4.0-rc.1`.
 - Add the default-off `unsafe-optimizations` feature for Arrow conversion. It
   changes the defaults used by `to_arrow`, `from_arrow`, and similar Arrow
   APIs: builder output skips redundant validation, and deserialization skips
@@ -36,6 +37,19 @@
   for offset overflows Return a serialization error when a string value cannot
   fit in its backing buffers. ([#342](https://github.com/chmp/serde_arrow/pull/342))
 
+### Thanks
+
+- [@bestouff](https://github.com/bestouff) avoided UTF-8 validation when
+  deserializing strings from Arrow arrays
+  ([#335](https://github.com/chmp/serde_arrow/pull/335))
+- [@zhu-he](https://github.com/zhu-he) added an opt-in UTF-8 validation bypass
+  for Arrow conversion ([#336](https://github.com/chmp/serde_arrow/pull/336))
+- [@bestouff](https://github.com/bestouff) avoided validating UTF-8 when
+  checking string values for null
+  ([#334](https://github.com/chmp/serde_arrow/pull/334))
+- [@abdolence](https://github.com/abdolence) added `Decimal256` and
+  `Interval(MonthDayNano)` support
+  ([#332](https://github.com/chmp/serde_arrow/pull/332))
 
 ## 0.15.1
 

@@ -66,6 +66,11 @@ crate-scoped tags such as `marrow/v1.0.0` and `serde_arrow/v1.0.0`.
    trigger the release workflow (requires maintainer access). Use
    `marrow/v{VERSION}` to release a new `marrow` version.
 
+When releasing both crates together, create the `marrow` release first. Wait
+until Cargo can resolve the new `marrow` version from crates.io before creating
+the `serde_arrow` release. The tag workflows run independently, and packaging
+`serde_arrow` requires the published `marrow` dependency.
+
 Before publishing, the release workflows run package-specific checks and
 `cargo package`. You can run those checks locally with:
 
