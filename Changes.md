@@ -32,6 +32,10 @@
   guarantees to skip redundant checks. `from_marrow` continues to use the
   checked path unless the caller explicitly uses the trusted API
   ([#335](https://github.com/chmp/serde_arrow/pull/335))
+- Improve correctness unders errors. Keep string builders in a consistent state
+  for offset overflows Return a serialization error when a string value cannot
+  fit in its backing buffers. ([#342](https://github.com/chmp/serde_arrow/pull/342))
+
 
 ## 0.15.1
 

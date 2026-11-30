@@ -335,6 +335,16 @@ impl From<std::char::TryFromCharError> for Error {
     }
 }
 
+impl From<std::collections::TryReserveError> for Error {
+    fn from(err: std::collections::TryReserveError) -> Self {
+        Self::new_from(
+            ErrorKind::Custom,
+            "failed to reserve array capacity".into(),
+            err,
+        )
+    }
+}
+
 impl From<std::num::TryFromIntError> for Error {
     fn from(err: std::num::TryFromIntError) -> Error {
         Self::new_from(

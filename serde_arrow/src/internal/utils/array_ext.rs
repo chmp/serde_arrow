@@ -164,14 +164,20 @@ impl<'s, O: Offset> ScalarArrayExt<'s> for BytesArray<O> {
     }
 
     fn push_scalar_value(&mut self, value: Self::Value) -> Result<()> {
-        append_validity(
-            self.validity.as_mut(),
-            self.offsets.len().saturating_sub(1),
-            true,
-        )?;
-        duplicate_last(&mut self.offsets)?;
-        increment_last(&mut self.offsets, value.len())?;
-        self.data.extend(value);
+        let Some(current_offset) = self.offsets.last().copied() else {
+            fail!("offset array must contain at least one element");
+        };
+        let Some(next_offset) = current_offset.checked_add_usize(value.len()) else {
+            fail!("string array offset overflow");
+        };
+
+        let idx = self.offsets.len() - 1;
+        self.offsets.try_reserve(1)?;
+        self.data.try_reserve(value.len())?;
+        reserve_validity_slot(self.validity.as_mut(), idx)?;
+        append_validity(self.validity.as_mut(), idx, true)?;
+        self.data.extend_from_slice(value);
+        self.offsets.push(next_offset);
         Ok(())
     }
 }
@@ -271,19 +277,24 @@ impl<'s> ScalarArrayExt<'s> for BytesViewArray {
     }
 
     fn push_scalar_value(&mut self, value: Self::Value) -> Result<()> {
-        append_validity(self.validity.as_mut(), self.data.len(), true)?;
-        if value.len() <= 12 {
-            self.data.push(bytes_view::pack_inline(value));
+        let idx = self.data.len();
+        self.data.try_reserve(1)?;
+        reserve_validity_slot(self.validity.as_mut(), idx)?;
+        let descriptor = if value.len() <= 12 {
+            bytes_view::pack_inline(value)
         } else {
             let Some(first_buffer) = self.buffers.first_mut() else {
                 fail!(
                     "cannot append value with length greater than 12 without an underlying buffer"
                 );
             };
-            self.data
-                .push(bytes_view::pack_extern(value, 0, first_buffer.len())?);
-            first_buffer.extend(value);
-        }
+            let descriptor = bytes_view::pack_extern(value, 0, first_buffer.len())?;
+            first_buffer.try_reserve(value.len())?;
+            first_buffer.extend_from_slice(value);
+            descriptor
+        };
+        append_validity(self.validity.as_mut(), idx, true)?;
+        self.data.push(descriptor);
         Ok(())
     }
 }
@@ -480,7 +491,17 @@ pub fn increment_last<O: Offset>(vec: &mut [O], inc: usize) -> Result<()> {
     let Some(last) = vec.last_mut() else {
         fail!("offset array must contain at least one element")
     };
-    *last = *last + O::try_form_usize(inc)?;
+    let Some(next) = last.checked_add_usize(inc) else {
+        fail!("array offset overflow");
+    };
+    *last = next;
+    Ok(())
+}
+
+fn reserve_validity_slot(buffer: Option<&mut Vec<u8>>, idx: usize) -> Result<()> {
+    if let Some(buffer) = buffer {
+        buffer.try_reserve((idx / 8 + 1).saturating_sub(buffer.len()))?;
+    }
     Ok(())
 }
 
@@ -622,4 +643,18 @@ fn test_set_bit_buffer() {
 
     set_bit_buffer(&mut buffer, 4, false);
     assert_eq!(buffer, vec![0b_0010_0001, 0b_0000_0000, 0b_0000_0100]);
+}
+
+#[test]
+fn test_bytes_scalar_offset_overflow_does_not_mutate_array() {
+    let mut array = BytesArray {
+        validity: Some(Vec::new()),
+        offsets: vec![i32::MAX],
+        data: Vec::new(),
+    };
+
+    assert!(array.push_scalar_value(b"x").is_err());
+    assert_eq!(array.validity, Some(Vec::new()));
+    assert_eq!(array.offsets, vec![i32::MAX]);
+    assert!(array.data.is_empty());
 }
