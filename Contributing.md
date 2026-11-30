@@ -80,7 +80,9 @@ cargo package -p marrow --allow-dirty
 ```
 
 For release candidates, use normal Cargo prerelease versions such as
-`0.15.0-rc.1`.
+`0.15.0-rc.1`. When `serde_arrow` depends on a `marrow` prerelease, pin it to
+the exact version, for example `version = "=0.4.0-rc.1"`. This keeps Cargo from
+automatically selecting a later prerelease or a compatible stable release.
 
 This repository uses the following tags:
 
