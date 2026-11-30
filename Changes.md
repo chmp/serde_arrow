@@ -36,7 +36,6 @@
   for offset overflows Return a serialization error when a string value cannot
   fit in its backing buffers. ([#342](https://github.com/chmp/serde_arrow/pull/342))
 
-
 ### Thanks
 
 - [@bestouff](https://github.com/bestouff) avoided UTF-8 validation when
